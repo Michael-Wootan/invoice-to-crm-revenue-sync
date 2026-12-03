@@ -1,0 +1,36 @@
+name: Invoice audit (read-only)
+
+# Reads invoices from Wave and writes nothing anywhere. Run by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      find:
+        description: "Words to look for in customer names (comma-separated)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Audit
+        env:
+          WAVE_TOKEN: ${{ secrets.WAVE_TOKEN }}
+          FIND: ${{ inputs.find }}
+        run: python src/wave_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wave-invoices
+          path: wave_invoices.csv
+          retention-days: 7
+          if-no-files-found: ignore

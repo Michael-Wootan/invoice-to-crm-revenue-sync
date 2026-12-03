@@ -1,0 +1,78 @@
+name: Invoice sync (Wave to HubSpot won deals)
+
+# Every issued Wave invoice becomes a Closed Won deal on the customer's HubSpot
+# contact. A run started by hand defaults to a dry run, which writes nothing and
+# saves the plan.
+on:
+  schedule:
+    - cron: "11 14 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (write nothing)"
+        type: choice
+        options: ["yes", "no"]
+        default: "yes"
+      since:
+        description: "Only invoices dated on or after (YYYY-MM-DD). Empty: 30 days ago"
+        default: ""
+
+concurrency:
+  group: wave-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    # Scheduled runs are off until the repository variable ENABLE_SCHEDULE is 'true',
+    # so a fresh fork or an unconfigured copy never runs (or fails) on its own.
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      # config/revenue.json is gitignored; CI writes it from a repository variable
+      - name: Write config
+        env:
+          REVENUE_JSON: ${{ vars.REVENUE_JSON }}
+        run: |
+          if [ -n "$REVENUE_JSON" ]; then printf '%s' "$REVENUE_JSON" > config/revenue.json; fi
+
+      # state/wave_sync_done.json maps each synced invoice to its deal. It
+      # travels in the Actions cache and is never committed.
+      - name: Restore sync state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: wave-sync-state-${{ github.run_id }}
+          restore-keys: |
+            wave-sync-state-
+
+      - name: Sync
+        env:
+          WAVE_TOKEN: ${{ secrets.WAVE_TOKEN }}
+          HUBSPOT_TOKEN: ${{ secrets.HUBSPOT_TOKEN }}
+          INSTANTLY_API_KEY: ${{ secrets.INSTANTLY_API_KEY }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'no' || inputs.dry_run || 'yes' }}
+          SINCE: ${{ inputs.since }}
+        run: python src/wave_sync.py
+
+      # The plan holds names, addresses and amounts: a short-lived artifact, never a commit.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wave-sync-plan
+          path: wave_sync_plan.csv
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Save sync state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: wave-sync-state-${{ github.run_id }}

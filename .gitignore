@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+state/
+config/revenue.json
+*.csv
+__pycache__/
+*.pyc
+*.log
+.DS_Store

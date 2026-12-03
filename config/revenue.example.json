@@ -1,0 +1,16 @@
+{
+  "hubspot": {
+    "owner_id": "",
+    "pipeline_id": "",
+    "stage_closed_won": "",
+    "stage_closed_lost": ""
+  },
+  "skip_businesses": ["personal"],
+  "business_short_names": {
+    "acme supply": "Acme",
+    "acme roastery": "Roastery"
+  },
+  "product_lines": [
+    { "name": "House Reserve", "match": "house\\s*reserve|\\bHR\\b" }
+  ]
+}
